@@ -7,9 +7,8 @@ import android.os.PowerManager
 import kotlinx.coroutines.*
 
 class ShivAutoService : Service() {
-    private val serviceScope = CoroutineScope(Dispatchers.IO + Job())
+    private val serviceScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private var wakeLock: PowerManager.WakeLock? = null
-    private val modules = listOf("BUBBLEMAPS", "SEEKER_ECOSYSTEM_CORE", "UNLOCKS", "RUGCHECK")
 
     override fun onCreate() {
         super.onCreate()
@@ -20,7 +19,9 @@ class ShivAutoService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        startRotationLoop()
+        if (serviceScope.coroutineContext[Job]?.children?.none { it.isActive } != false) {
+            startRotationLoop()
+        }
         return START_STICKY
     }
 
@@ -29,31 +30,39 @@ class ShivAutoService : Service() {
             while (isActive) {
                 try {
                     if (!PerformanceService.canTrade()) {
-                        StatusManager.appendLog("Circuit breaker active: Daily loss limit reached.")
+                        val reason = if (PerformanceService.isFeedStale()) {
+                            "Feed stale or unreachable"
+                        } else {
+                            "Daily loss limit reached"
+                        }
+                        StatusManager.appendLog("Circuit breaker active: $reason.")
                         delay(30000)
                         continue
                     }
 
+                    val candidates = PerformanceService.fetchTop4()
+                    if (PerformanceService.isFeedStale()) {
+                        StatusManager.appendLog("Rotation skipped: feed failed freshness gate.")
+                        delay(30000)
+                        continue
+                    }
+
+                    val eligible = candidates
+                        .filter { it.rugScore >= 90 && PerformanceService.isTradableCandidate(it) }
+                        .maxByOrNull { it.score }
+
+                    if (eligible == null) {
+                        StatusManager.appendLog("Rotation skipped: no tradable candidate passed gates.")
+                        delay(20000)
+                        continue
+                    }
+
                     val solPrice = CryptoMarketService.fetchTokenPrice("So11111111111111111111111111111111111111112")
-                    val moduleScores = mutableMapOf<String, Int>()
-                    for (mod in modules) {
-                        val score = (88..99).random()
-                        val rug = (90..99).random()
-                        if (rug >= 90) moduleScores[mod] = score
-                    }
-
-                    val bestModule = moduleScores.maxByOrNull { it.value }
-                    if (bestModule != null) {
-                        val targetMod = bestModule.key
-                        val score = bestModule.value
-
-                        StatusManager.appendLog("ROTATION: Capital allocated to [$targetMod] (Score: $score, SOL: \$$solPrice)")
-                        val profit = 0.005
-                        StatusManager.addModulePnl(targetMod, profit)
-                        StatusManager.appendLog("PROFIT WIN: +$profit SOL in $targetMod")
-                    }
+                    StatusManager.appendLog(
+                        "ROTATION READY: [${eligible.id}] score=${eligible.score} liq=${eligible.liquidityUsd.toLong()} SOL=\$$solPrice"
+                    )
                 } catch (e: Exception) {
-                    StatusManager.appendLog("Rotation error: ${e.localizedMessage}")
+                    StatusManager.appendLog("Rotation error: ${e.localizedMessage ?: e.message}")
                 }
                 delay(20000)
             }

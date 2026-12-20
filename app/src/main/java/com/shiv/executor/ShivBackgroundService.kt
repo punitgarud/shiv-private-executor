@@ -20,7 +20,18 @@ class ShivBackgroundService : Service() {
             .build()
 
         startForeground(1, notification)
-        // TODO: Add JupiterRealTrader loop here — with try/catch
+
+        try {
+            val autoIntent = Intent(this, ShivAutoService::class.java)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(autoIntent)
+            } else {
+                startService(autoIntent)
+            }
+        } catch (e: Exception) {
+            StatusManager.appendLog("Background guard error: ${e.localizedMessage ?: e.message}")
+        }
+
         return START_STICKY
     }
 
