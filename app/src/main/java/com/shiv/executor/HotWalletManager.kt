@@ -9,63 +9,118 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 object HotWalletManager {
-    private var isInitialized: Boolean = false
-    private var activePublicKey: String = "Dy95ncLFPhJYeGSdSkVsADid7nchu7EYtDdMhnATxXsh"
-    private var liveBalance: Double = 1.0
+    private const val DEFAULT_RPC_URL = "https://api.mainnet-beta.solana.com"
+    private const val PREFS_NAME = "shiv_wallet_prefs"
+    private const val KEY_PUBKEY = "saved_pubkey"
+    private const val KEY_AUTH_TOKEN = "mwa_auth_token"
+    private const val KEY_AUTHORIZED = "mwa_authorized"
+
+    @Volatile private var isInitialized: Boolean = false
+    @Volatile private var isAuthorizedSession: Boolean = false
+    @Volatile private var activePublicKey: String = ""
+    @Volatile private var authToken: String? = null
+    @Volatile private var liveBalance: Double = 0.0
     private lateinit var prefs: SharedPreferences
 
     fun init(context: Context) {
-        prefs = context.getSharedPreferences("shiv_wallet_prefs", Context.MODE_PRIVATE)
-        activePublicKey = prefs.getString("saved_pubkey", "Dy95ncLFPhJYeGSdSkVsADid7nchu7EYtDdMhnATxXsh") ?: "Dy95ncLFPhJYeGSdSkVsADid7nchu7EYtDdMhnATxXsh"
+        prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        activePublicKey = prefs.getString(KEY_PUBKEY, "")?.trim().orEmpty()
+        authToken = prefs.getString(KEY_AUTH_TOKEN, null)
+        isAuthorizedSession = prefs.getBoolean(KEY_AUTHORIZED, false) && activePublicKey.isNotBlank()
         isInitialized = true
-        StatusManager.appendLog("HotWalletManager initialized: ${activePublicKey.take(6)}...")
+
+        if (activePublicKey.isNotBlank()) {
+            StatusManager.appendLog(
+                "HotWalletManager initialized: ${activePublicKey.take(6)}... (authorized=$isAuthorizedSession)"
+            )
+        } else {
+            StatusManager.appendLog("HotWalletManager initialized: no wallet authorized")
+        }
     }
 
     fun getPublicKey(): String = activePublicKey
     fun getHotWalletPubkey(): String = activePublicKey
-    fun isReady(): Boolean = isInitialized
-    
-    fun importWallet(pubKey: String) {
-        activePublicKey = pubKey
+    fun getAuthToken(): String? = authToken
+    fun isAuthorized(): Boolean = isInitialized && isAuthorizedSession && activePublicKey.isNotBlank()
+    fun isReady(): Boolean = isAuthorized()
+
+    fun bindMwaAuthorization(pubKey: String, token: String?) {
+        val cleanKey = pubKey.trim()
+        if (cleanKey.isEmpty()) return
+        activePublicKey = cleanKey
+        authToken = token?.takeIf { it.isNotBlank() }
+        isAuthorizedSession = true
         if (::prefs.isInitialized) {
-            prefs.edit().putString("saved_pubkey", pubKey).apply()
+            prefs.edit()
+                .putString(KEY_PUBKEY, cleanKey)
+                .putString(KEY_AUTH_TOKEN, authToken)
+                .putBoolean(KEY_AUTHORIZED, true)
+                .apply()
         }
-        StatusManager.appendLog("Wallet Linked: ${pubKey.take(6)}...${pubKey.takeLast(4)}")
+        StatusManager.appendLog("MWA Authorized: ${cleanKey.take(6)}...${cleanKey.takeLast(4)}")
     }
 
-    suspend fun fetchOnChainBalance(): Double = withContext(Dispatchers.IO) {
+    fun clearAuthorization() {
+        activePublicKey = ""
+        authToken = null
+        isAuthorizedSession = false
+        liveBalance = 0.0
+        if (::prefs.isInitialized) {
+            prefs.edit()
+                .remove(KEY_PUBKEY)
+                .remove(KEY_AUTH_TOKEN)
+                .putBoolean(KEY_AUTHORIZED, false)
+                .apply()
+        }
+        StatusManager.setBalance(0.0)
+        StatusManager.appendLog("Wallet authorization cleared")
+    }
+
+    fun importWallet(pubKey: String) {
+        bindMwaAuthorization(pubKey, token = null)
+    }
+
+    suspend fun fetchOnChainBalance(rpcUrl: String = DEFAULT_RPC_URL): Double = withContext(Dispatchers.IO) {
+        if (activePublicKey.isBlank()) {
+            return@withContext 0.0
+        }
+        var conn: HttpURLConnection? = null
         try {
-            val url = URL("https://api.mainnet-beta.solana.com")
-            val conn = url.openConnection() as HttpURLConnection
-            conn.requestMethod = "POST"
-            conn.setRequestProperty("Content-Type", "application/json")
-            conn.doOutput = true
-            conn.connectTimeout = 4000
-            conn.readTimeout = 4000
+            val url = URL(rpcUrl)
+            conn = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                setRequestProperty("Content-Type", "application/json")
+                doOutput = true
+                connectTimeout = 6000
+                readTimeout = 6000
+            }
 
             val payload = """
-                {
-                    "jsonrpc": "2.0",
-                    "id": 1,
-                    "method": "getBalance",
-                    "params": ["$activePublicKey"]
-                }
+                {"jsonrpc":"2.0","id":1,"method":"getBalance","params":["$activePublicKey",{"commitment":"confirmed"}]}
             """.trimIndent()
 
-            conn.outputStream.write(payload.toByteArray())
-            if (conn.responseCode == 200) {
+            conn.outputStream.use { it.write(payload.toByteArray()) }
+            val code = conn.responseCode
+            if (code == 200) {
                 val response = conn.inputStream.bufferedReader().use { it.readText() }
                 val json = JSONObject(response)
-                val result = json.optJSONObject("result")
-                if (result != null) {
-                    val lamports = result.optLong("value", 0L)
-                    liveBalance = lamports / 1_000_000_000.0
-                    StatusManager.setBalance(liveBalance)
-                    return@withContext liveBalance
+                val err = json.optJSONObject("error")
+                if (err != null) {
+                    StatusManager.appendLog("RPC getBalance error: ${err.optString("message")}")
+                    return@withContext StatusManager.getBalance()
                 }
+                val lamports = json.optJSONObject("result")?.optLong("value", 0L) ?: 0L
+                liveBalance = lamports / 1_000_000_000.0
+                StatusManager.setBalance(liveBalance)
+                StatusManager.appendLog("RPC Balance synced: $liveBalance SOL")
+                return@withContext liveBalance
+            } else {
+                StatusManager.appendLog("RPC HTTP $code for getBalance")
             }
         } catch (e: Exception) {
-            // Fallback to current balance
+            StatusManager.appendLog("RPC balance fetch failed: ${e.localizedMessage ?: e.message}")
+        } finally {
+            conn?.disconnect()
         }
         return@withContext StatusManager.getBalance()
     }
