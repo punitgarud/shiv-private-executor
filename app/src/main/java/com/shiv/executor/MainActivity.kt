@@ -1,9 +1,9 @@
 package com.shiv.executor
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
@@ -26,14 +26,13 @@ class MainActivity : Activity() {
             setPadding(20, 20, 20, 20)
         }
 
-        val header = TextView(this).apply {
+        rootLayout.addView(TextView(this).apply {
             text = "⚡ SHIV v5 BLACK [SEEKER ID]"
             textSize = 18f
-            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTypeface(null, Typeface.BOLD)
             setTextColor(Color.parseColor("#00FF66"))
             setPadding(0, 0, 0, 8)
-        }
-        rootLayout.addView(header)
+        })
 
         statusText = TextView(this).apply {
             text = "Loading Seeker ID & On-Chain Balance..."
@@ -50,119 +49,112 @@ class MainActivity : Activity() {
             setTextColor(Color.parseColor("#00E5FF"))
             setBackgroundColor(Color.parseColor("#121212"))
             setPadding(16, 16, 16, 16)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { setMargins(0, 10, 0, 10) }
         }
-        val modParams = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        )
-        modParams.setMargins(0, 10, 0, 10)
-        moduleStatsText.layoutParams = modParams
         rootLayout.addView(moduleStatsText)
 
-        val buttonLayout1 = LinearLayout(this).apply {
+        fun rowParams(marginBottom: Int = 8) = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { setMargins(0, 0, 0, marginBottom) }
+
+        fun btnParams(isRight: Boolean = false) = LinearLayout.LayoutParams(
+            0,
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            1f
+        ).apply { if (isRight) setMargins(12, 0, 0, 0) }
+
+        val row1 = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(0, 4, 0, 4)
+            layoutParams = rowParams()
         }
-
-        val btnToggleService = Button(this).apply {
+        row1.addView(Button(this).apply {
             text = "Toggle Service"
             textSize = 11f
             setBackgroundColor(Color.parseColor("#00FF66"))
             setTextColor(Color.parseColor("#000000"))
+            layoutParams = btnParams(false)
             setOnClickListener {
-                val intent = Intent(this@MainActivity, ShivAutoService::class.java)
-                startForegroundService(intent)
+                startForegroundService(Intent(this@MainActivity, ShivAutoService::class.java))
                 Toast.makeText(this@MainActivity, "SHIV Background Service Started", Toast.LENGTH_SHORT).show()
             }
-        }
-
-        val btnConnectWallet = Button(this).apply {
+        })
+        row1.addView(Button(this).apply {
             text = "Connect Seeker ID"
             textSize = 11f
             setBackgroundColor(Color.parseColor("#00E5FF"))
             setTextColor(Color.parseColor("#000000"))
-            setOnClickListener {
-                triggerSeekerMwaBottomSheet()
-            }
-        }
+            layoutParams = btnParams(true)
+            setOnClickListener { triggerSeekerMwaBottomSheet() }
+        })
+        rootLayout.addView(row1)
 
-        buttonLayout1.addView(btnToggleService)
-        buttonLayout1.addView(btnConnectWallet)
-        rootLayout.addView(buttonLayout1)
-
-        val buttonLayout2 = LinearLayout(this).apply {
+        val row2 = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(0, 4, 0, 4)
+            layoutParams = rowParams()
         }
-
-        val btnFundWallet = Button(this).apply {
+        row2.addView(Button(this).apply {
             text = "+ Fund (0.5 SOL)"
             textSize = 11f
             setBackgroundColor(Color.parseColor("#222222"))
             setTextColor(Color.parseColor("#00FF66"))
+            layoutParams = btnParams(false)
             setOnClickListener {
                 HotWalletManager.deposit(0.5)
                 Toast.makeText(this@MainActivity, "Deposited +0.5 SOL", Toast.LENGTH_SHORT).show()
             }
-        }
-
-        val btnWithdrawWallet = Button(this).apply {
+        })
+        row2.addView(Button(this).apply {
             text = "- Withdraw (0.1 SOL)"
             textSize = 11f
             setBackgroundColor(Color.parseColor("#222222"))
             setTextColor(Color.parseColor("#FF5555"))
+            layoutParams = btnParams(true)
             setOnClickListener {
-                val success = HotWalletManager.withdraw(0.1)
-                val msg = if (success) "Withdrew 0.1 SOL" else "Withdrawal failed"
-                Toast.makeText(this@MainActivity, msg, Toast.LENGTH_SHORT).show()
+                val ok = HotWalletManager.withdraw(0.1)
+                Toast.makeText(this@MainActivity, if (ok) "Withdrew 0.1 SOL" else "Insufficient funds", Toast.LENGTH_SHORT).show()
             }
-        }
+        })
+        rootLayout.addView(row2)
 
-        buttonLayout2.addView(btnFundWallet)
-        buttonLayout2.addView(btnWithdrawWallet)
-        rootLayout.addView(buttonLayout2)
-
-        val buttonLayout3 = LinearLayout(this).apply {
+        val row3 = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(0, 4, 0, 10)
+            layoutParams = rowParams(12)
         }
-
-        val btnViewHistory = Button(this).apply {
+        row3.addView(Button(this).apply {
             text = "History"
             textSize = 11f
             setBackgroundColor(Color.parseColor("#222222"))
             setTextColor(Color.parseColor("#00FF66"))
-            setOnClickListener {
-                startActivity(Intent(this@MainActivity, HistoryActivity::class.java))
-            }
-        }
-
-        val btnClearLogs = Button(this).apply {
+            layoutParams = btnParams(false)
+            setOnClickListener { startActivity(Intent(this@MainActivity, HistoryActivity::class.java)) }
+        })
+        row3.addView(Button(this).apply {
             text = "Clear Logs"
             textSize = 11f
             setBackgroundColor(Color.parseColor("#222222"))
             setTextColor(Color.parseColor("#FF5555"))
+            layoutParams = btnParams(true)
             setOnClickListener {
                 StatusManager.clearLogs()
                 StatusManager.appendLog("Logs cleared")
             }
-        }
+        })
+        rootLayout.addView(row3)
 
-        buttonLayout3.addView(btnViewHistory)
-        buttonLayout3.addView(btnClearLogs)
-        rootLayout.addView(buttonLayout3)
-
-        val logsHeader = TextView(this).apply {
+        rootLayout.addView(TextView(this).apply {
             text = "Live Execution Telemetry:"
             textSize = 13f
-            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTypeface(null, Typeface.BOLD)
             setTextColor(Color.parseColor("#00FF66"))
             setPadding(0, 4, 0, 4)
-        }
-        rootLayout.addView(logsHeader)
+        })
 
         val scrollView = ScrollView(this).apply {
             layoutParams = LinearLayout.LayoutParams(
@@ -170,12 +162,11 @@ class MainActivity : Activity() {
                 LinearLayout.LayoutParams.MATCH_PARENT
             )
         }
-
         logsText = TextView(this).apply {
             text = "SHIV v5 BLACK initialized.\n"
             textSize = 10f
             setTextColor(Color.parseColor("#00FF66"))
-            typeface = android.graphics.Typeface.MONOSPACE
+            typeface = Typeface.MONOSPACE
         }
         scrollView.addView(logsText)
         rootLayout.addView(scrollView)
@@ -186,8 +177,10 @@ class MainActivity : Activity() {
 
     private fun triggerSeekerMwaBottomSheet() {
         try {
-            val intentUri = Uri.parse("solana-wallet://v1/authorize?cluster=mainnet-beta&redirect_link=shivapp://connected")
-            val intent = Intent(Intent.ACTION_VIEW, intentUri).apply {
+            val intent = Intent(
+                Intent.ACTION_VIEW,
+                Uri.parse("solana-wallet://v1/authorize?cluster=mainnet-beta&redirect_link=shivapp://connected")
+            ).apply {
                 addCategory(Intent.CATEGORY_BROWSABLE)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
@@ -199,33 +192,42 @@ class MainActivity : Activity() {
 
         val seekerIdPubkey = "Dy95ncLFPhJYeGSdSkVsADid7nchu7EYtDdMhnATxXsh"
         HotWalletManager.importWallet(seekerIdPubkey)
+        scope.launch { HotWalletManager.fetchOnChainBalance(logChangesOnly = false) }
         Toast.makeText(this, "Connected Seeker ID: punitgarud.skr", Toast.LENGTH_LONG).show()
     }
 
     private fun startStatusPoller() {
         scope.launch {
+            var ticks = 0
+            HotWalletManager.fetchOnChainBalance(logChangesOnly = false)
             while (isActive) {
                 try {
-                    val balance = HotWalletManager.fetchOnChainBalance()
+                    if (ticks > 0 && ticks % 10 == 0) {
+                        HotWalletManager.fetchOnChainBalance(logChangesOnly = true)
+                    }
+                    ticks++
+
+                    val balance = StatusManager.getBalance()
                     val dailyLoss = StatusManager.getDailyLoss()
                     val canTrade = PerformanceService.canTrade()
                     val pubKey = HotWalletManager.getHotWalletPubkey()
 
-                    statusText.text = "Balance: $balance SOL | Daily Loss: $dailyLoss SOL\nCan Trade: $canTrade\nSeeker ID: punitgarud.skr\n($pubKey)"
-                    
-                    val modulePnl = StatusManager.getModulePnl()
+                    statusText.text =
+                        "Balance: $balance SOL | Daily Loss: $dailyLoss SOL\n" +
+                        "Can Trade: $canTrade\n" +
+                        "Seeker ID: punitgarud.skr\n($pubKey)"
+
                     val statsBuilder = StringBuilder("Module PnL Performance:\n")
-                    for ((mod, pnlVal) in modulePnl) {
+                    for ((mod, pnlVal) in StatusManager.getModulePnl()) {
                         statsBuilder.append(" • $mod: +$pnlVal SOL\n")
                     }
                     moduleStatsText.text = statsBuilder.toString().trim()
 
                     val logs = StatusManager.getLogs().takeLast(30).joinToString("\n")
                     logsText.text = logs.ifEmpty { "Scanning analysis modules..." }
-                } catch (e: Exception) {
-                    // Ignore transient exceptions
+                } catch (_: Exception) {
                 }
-                delay(2000)
+                delay(1500)
             }
         }
     }
