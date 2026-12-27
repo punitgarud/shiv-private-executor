@@ -27,7 +27,7 @@ object MwaSessionManager {
     )
 
     private val adapter = MobileWalletAdapter(connectionIdentity = identity).apply {
-        blockchain = "solana:mainnet"
+        blockchain = com.solana.mobilewalletadapter.clientlib.protocol.MobileWalletAdapterClient.Blockchain.SolanaMainnet
     }
 
     fun init(context: Context) {
@@ -41,8 +41,8 @@ object MwaSessionManager {
     suspend fun connect(sender: ActivityResultSender): Result<String> = withContext(Dispatchers.Main) {
         prefs.getString(KEY_AUTH_TOKEN, null)?.let { adapter.authToken = it }
         when (val result = adapter.connect(sender)) {
-            is TransactionResult.Success<AuthorizationResult> -> {
-                val auth = result.authResult
+            is TransactionResult.Success<*> -> {
+                val auth = result.payload as? AuthorizationResult ?: return@withContext Result.failure(IllegalStateException("Invalid auth payload"))
                 val account = auth.accounts.firstOrNull()
                     ?: return@withContext Result.failure(IllegalStateException("Wallet returned no accounts"))
                 val base58 = encodeBase58(account.publicKey)

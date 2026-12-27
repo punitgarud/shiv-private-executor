@@ -112,7 +112,7 @@ object SeekerVaultTrader {
         val adapter = MobileWalletAdapter(identity)
         var signatureBase58: String? = null
         val result = adapter.transact(sender) {
-            val existingToken = HotWalletManager.getAuthToken()
+            val existingToken: String? = HotWalletManager.getAuthToken()?.toString()
             if (!existingToken.isNullOrBlank()) {
                 reauthorize(
                     identityUri = identity.identityUri,
@@ -125,7 +125,7 @@ object SeekerVaultTrader {
                     identityUri = identity.identityUri,
                     iconUri = identity.iconUri,
                     identityName = identity.identityName,
-                    chain = "solana:mainnet"
+                    chain = com.solana.mobilewalletadapter.clientlib.protocol.MobileWalletAdapterClient.Blockchain.SolanaMainnet
                 )
             }
             val signed = signAndSendTransactions(arrayOf(txBytes))
