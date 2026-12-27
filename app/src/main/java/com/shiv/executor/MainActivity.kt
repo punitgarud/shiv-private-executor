@@ -1,24 +1,36 @@
 package com.shiv.executor
 
-import android.app.Activity
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
-import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
-import android.widget.*
-import kotlinx.coroutines.*
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.lifecycle.lifecycleScope
+import com.solana.mobilewalletadapter.clientlib.ActivityResultSender
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 
-class MainActivity : Activity() {
+class MainActivity : ComponentActivity() {
+    private val activityResultSender = ActivityResultSender(this)
+
     private lateinit var statusText: TextView
     private lateinit var moduleStatsText: TextView
     private lateinit var logsText: TextView
-    private val scope = CoroutineScope(Dispatchers.Main + Job())
+    private var pollerJob: Job? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         HotWalletManager.init(applicationContext)
+        MwaSessionManager.init(applicationContext)
+        MwaSessionManager.savedPubkey()?.let { HotWalletManager.importWallet(it) }
 
         val rootLayout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -89,7 +101,7 @@ class MainActivity : Activity() {
             setBackgroundColor(Color.parseColor("#00E5FF"))
             setTextColor(Color.parseColor("#000000"))
             layoutParams = btnParams(true)
-            setOnClickListener { triggerSeekerMwaBottomSheet() }
+            setOnClickListener { connectViaMwa() }
         })
         rootLayout.addView(row1)
 
@@ -175,29 +187,25 @@ class MainActivity : Activity() {
         startStatusPoller()
     }
 
-    private fun triggerSeekerMwaBottomSheet() {
-        try {
-            val intent = Intent(
-                Intent.ACTION_VIEW,
-                Uri.parse("solana-wallet://v1/authorize?cluster=mainnet-beta&redirect_link=shivapp://connected")
-            ).apply {
-                addCategory(Intent.CATEGORY_BROWSABLE)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    private fun connectViaMwa() {
+        StatusManager.appendLog("MWA: Launching Seeker Seed Vault authorization...")
+        lifecycleScope.launch {
+            val res = MwaSessionManager.connect(activityResultSender)
+            res.onSuccess { pubkey ->
+                val label = MwaSessionManager.savedLabel() ?: "Seeker ID"
+                StatusManager.appendLog("MWA Connected: $label ($pubkey)")
+                Toast.makeText(this@MainActivity, "Connected: $label", Toast.LENGTH_LONG).show()
+                HotWalletManager.fetchOnChainBalance(logChangesOnly = false)
+            }.onFailure { err ->
+                StatusManager.appendLog("MWA connect failed: ${err.message}")
+                Toast.makeText(this@MainActivity, err.message ?: "MWA connection failed", Toast.LENGTH_LONG).show()
             }
-            startActivity(intent)
-            StatusManager.appendLog("MWA: Dispatched Seeker ID bottom sheet intent")
-        } catch (e: Exception) {
-            StatusManager.appendLog("MWA intent error: ${e.localizedMessage}")
         }
-
-        val seekerIdPubkey = "Dy95ncLFPhJYeGSdSkVsADid7nchu7EYtDdMhnATxXsh"
-        HotWalletManager.importWallet(seekerIdPubkey)
-        scope.launch { HotWalletManager.fetchOnChainBalance(logChangesOnly = false) }
-        Toast.makeText(this, "Connected Seeker ID: punitgarud.skr", Toast.LENGTH_LONG).show()
     }
 
     private fun startStatusPoller() {
-        scope.launch {
+        pollerJob?.cancel()
+        pollerJob = lifecycleScope.launch {
             var ticks = 0
             HotWalletManager.fetchOnChainBalance(logChangesOnly = false)
             while (isActive) {
@@ -211,11 +219,12 @@ class MainActivity : Activity() {
                     val dailyLoss = StatusManager.getDailyLoss()
                     val canTrade = PerformanceService.canTrade()
                     val pubKey = HotWalletManager.getHotWalletPubkey()
+                    val label = MwaSessionManager.savedLabel() ?: "punitgarud.skr"
 
                     statusText.text =
                         "Balance: $balance SOL | Daily Loss: $dailyLoss SOL\n" +
                         "Can Trade: $canTrade\n" +
-                        "Seeker ID: punitgarud.skr\n($pubKey)"
+                        "Seeker ID: $label\n($pubKey)"
 
                     val statsBuilder = StringBuilder("Module PnL Performance:\n")
                     for ((mod, pnlVal) in StatusManager.getModulePnl()) {
@@ -233,7 +242,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        pollerJob?.cancel()
         super.onDestroy()
-        scope.cancel()
     }
 }
