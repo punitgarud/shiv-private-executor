@@ -14,6 +14,8 @@ object HotWalletManager {
     private var liveBalance: Double = 0.0
     private var lastLoggedBalance: Double? = null
     private lateinit var prefs: SharedPreferences
+    private var mwaAuthToken: String? = null
+    private var mwaAuthorized: Boolean = false
 
     fun init(context: Context) {
         prefs = context.getSharedPreferences("shiv_wallet_prefs", Context.MODE_PRIVATE)
@@ -97,5 +99,22 @@ object HotWalletManager {
         if (::prefs.isInitialized) prefs.edit().putFloat("cached_balance", next.toFloat()).apply()
         StatusManager.appendLog("WITHDRAW: -$amount SOL. Remaining: $next SOL")
         return true
+    }
+
+    fun isAuthorized(): Boolean = mwaAuthorized && activePublicKey.isNotBlank()
+
+    fun getAuthToken(): String? = mwaAuthToken
+
+    fun bindMwaAuthorization(pubkeyBase58: String, authToken: String?) {
+        activePublicKey = pubkeyBase58
+        mwaAuthToken = authToken
+        mwaAuthorized = pubkeyBase58.isNotBlank()
+        if (::prefs.isInitialized) {
+            prefs.edit()
+                .putString("saved_pubkey", pubkeyBase58)
+                .putString("mwa_auth_token", authToken)
+                .putBoolean("mwa_authorized", mwaAuthorized)
+                .apply()
+        }
     }
 }

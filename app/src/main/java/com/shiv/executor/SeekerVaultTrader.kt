@@ -1,5 +1,7 @@
 package com.shiv.executor
 
+import com.solana.mobilewalletadapter.clientlib.protocol.MobileWalletAdapterClient.Chain
+
 import android.net.Uri
 import android.util.Base64
 import com.solana.mobilewalletadapter.clientlib.ActivityResultSender
@@ -125,7 +127,7 @@ object SeekerVaultTrader {
                     identityUri = identity.identityUri,
                     iconUri = identity.iconUri,
                     identityName = identity.identityName,
-                    chain = com.solana.mobilewalletadapter.clientlib.protocol.MobileWalletAdapterClient.Blockchain.SolanaMainnet
+                    chain = Chain.Solana
                 )
             }
             val signed = signAndSendTransactions(arrayOf(txBytes))

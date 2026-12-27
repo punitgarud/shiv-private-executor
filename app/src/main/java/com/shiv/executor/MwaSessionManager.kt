@@ -27,7 +27,7 @@ object MwaSessionManager {
     )
 
     private val adapter = MobileWalletAdapter(connectionIdentity = identity).apply {
-        blockchain = com.solana.mobilewalletadapter.clientlib.protocol.MobileWalletAdapterClient.Blockchain.SolanaMainnet
+        blockchain = Chain.Solana
     }
 
     fun init(context: Context) {
